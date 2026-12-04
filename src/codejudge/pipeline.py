@@ -18,6 +18,8 @@ from codejudge.models import (
 from codejudge.sandbox import Sandbox
 from codejudge.scoring import WEIGHTS, apply_relative_performance, build_scorecard, finalize, rank
 from codejudge.stages import Stage, StageContext, default_stages, materialize_workspace
+from codejudge.stages.base import suites_for_stage, sync_task_suites
+from codejudge.stages.integrity import contain_hidden_leaks
 from codejudge.stages.llm_review import ReviewFn
 
 log = logging.getLogger(__name__)
@@ -38,11 +40,13 @@ def evaluate_candidate(
             task=task, candidate=candidate, sandbox=sandbox, workspace=ws, results=results
         )
         for stage in stages:
+            sync_task_suites(ws, suites_for_stage(stage.name, task))
             result = stage.execute(ctx)
             results[result.stage] = result
             log.info("%s / %s: %s %s", candidate.label, result.stage, result.status, result.summary)
             if progress:
                 progress(candidate.label, result)
+        contain_hidden_leaks(task, candidate, results)
     return CandidateReport(
         label=candidate.label,
         model=candidate.model,

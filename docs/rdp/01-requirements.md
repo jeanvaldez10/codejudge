@@ -56,7 +56,7 @@ Nominal weights:
 | Performance score | 0.10 |
 | LLM quality | 0.10 |
 
-Signals that did not run are left out and the remaining weights are renormalized. Build or integrity failure forces overall to 0. Any other gate caps overall at 49, so a gated candidate cannot outrank a passing one.
+Signals that did not run are left out and the remaining weights are renormalized. Each candidate stores that map as `effective_weights`. `EvaluationReport.weights` stays the nominal table. Build or integrity failure forces overall to 0. Any other gate caps overall at 49, so a gated candidate cannot outrank a passing one.
 
 Unbudgeted performance is relative to the fastest candidate in the same evaluation. It is not comparable across submissions or runs.
 
@@ -87,7 +87,7 @@ The API process does not execute candidate code. The worker does, inside a fresh
 
 Scanners fail closed at the stage: a crash is `error`, never an empty clean result. The `local` sandbox is rlimits only and refuses to start unless `CODEJUDGE_ALLOW_LOCAL_SANDBOX=1`.
 
-Candidate code and the tests that call it share an interpreter. The integrity stage blocks the common tamper patterns. A stricter per-call process boundary is a later roadmap item, not a current guarantee.
+Candidate code and the tests that call it share an interpreter. The integrity stage blocks the common tamper patterns and scans candidate test files with the same rules as solution files. Hidden suites are on disk only while the hidden-test command runs. A hidden-suite line that still appears in candidate-test output is replaced with a redaction marker and fails integrity. A stricter per-call process boundary is a later roadmap item, not a current guarantee.
 
 ## Task contract
 

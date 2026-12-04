@@ -288,6 +288,9 @@ class CandidateReport(BaseModel):
     gates_failed: list[str] = Field(default_factory=list)
     scorecard: Scorecard
     stages: list[StageResult]
+    # Renormalized map actually used for this candidate. Empty when no weighted
+    # score was produced. ``EvaluationReport.weights`` stays the nominal table.
+    effective_weights: dict[str, float] = Field(default_factory=dict)
 
 
 class EvaluationReport(BaseModel):

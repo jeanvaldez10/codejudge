@@ -50,7 +50,8 @@ stages depend on them.
 
 * Weighted score: correctness 35%, edge cases 15%, integration 5%, own-test
   coverage 5%, static quality 10%, security 10%, performance 10%, LLM 10%.
-  Weights of unavailable signals are redistributed.
+  Weights of unavailable signals are redistributed. The report weight table stays
+  the nominal one. Each candidate records the renormalized weights actually used.
 * **Hard gates** override the weighted score: build failure, integrity
   violation, any high-severity security finding, or < 50% functional
   correctness → verdict `fail`. Build or integrity failure sets the overall
@@ -90,6 +91,11 @@ The scanners **fail closed**. If Semgrep, Bandit, Ruff or mypy crash, the
 stage reports `error`. It never reports a clean result. A test run that
 crashes or exits early (e.g. an obfuscated `os._exit`) scores 0, never "no
 failures".
+
+Hidden suites are written under `_cj_tests/` only for the hidden-test command.
+They are absent while the candidate's own tests run. The integrity stage scans
+those test files, and a hidden-suite line that reaches their output is redacted
+and fails the candidate.
 
 Candidates can't ship `conftest.py`, `sitecustomize.py`, pytest/mypy/ruff
 config files or paths outside the workspace.

@@ -188,7 +188,7 @@ function ReportView({ report, id }: { report: Report; id: string }) {
         </table>
       </div>
       {cs.map((c) => (
-        <CandidateDetail key={c.label} c={c} />
+        <CandidateDetail key={c.label} c={c} nominalWeights={report.weights} />
       ))}
       <ul className="notes">
         {report.notes.map((n) => (
@@ -199,7 +199,37 @@ function ReportView({ report, id }: { report: Report; id: string }) {
   );
 }
 
-function CandidateDetail({ c }: { c: CandidateReport }) {
+const WEIGHT_LABELS: [string, string][] = [
+  ["functional_correctness", "Functional correctness"],
+  ["edge_case_handling", "Edge-case handling"],
+  ["integration", "Integration"],
+  ["test_coverage", "Own-test coverage"],
+  ["static_quality", "Static quality"],
+  ["security_score", "Security"],
+  ["performance_score", "Performance"],
+  ["llm_quality", "LLM quality"],
+];
+
+function formatWeight(weight: number): string {
+  const pct = weight * 100;
+  return Math.abs(pct - Math.round(pct)) < 0.05 ? `${Math.round(pct)}%` : `${pct.toFixed(1)}%`;
+}
+
+function weightsDiffer(nominal: Record<string, number>, effective: Record<string, number>): boolean {
+  const used = Object.keys(effective);
+  if (used.length === 0) return false;
+  const nominalKeys = Object.keys(nominal);
+  if (used.length !== nominalKeys.length || used.some((key) => !(key in nominal))) return true;
+  return nominalKeys.some((key) => Math.abs(nominal[key] - (effective[key] ?? 0)) > 1e-6);
+}
+
+function CandidateDetail({ c, nominalWeights }: { c: CandidateReport; nominalWeights: Record<string, number> }) {
+  const used = c.effective_weights ?? {};
+  const weightsLine = weightsDiffer(nominalWeights, used)
+    ? WEIGHT_LABELS.filter(([key]) => key in used)
+        .map(([key, label]) => `${label} ${formatWeight(used[key])}`)
+        .join(", ")
+    : null;
   return (
     <details className="candidate">
       <summary>
@@ -208,6 +238,7 @@ function CandidateDetail({ c }: { c: CandidateReport }) {
           {" "}
           overall {c.scorecard.overall == null ? "n/a" : c.scorecard.overall.toFixed(1)}
         </span>
+        {weightsLine && <span className="muted small weights-used"> Weights used: {weightsLine}</span>}
       </summary>
       <div className="stages">
         {c.stages.map((s) => (

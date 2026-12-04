@@ -136,6 +136,14 @@ def apply_relative_performance(reports: list[CandidateReport]) -> None:
             rep.scorecard.performance_score = perf.score
 
 
+def renormalized_weights(available: set[str]) -> dict[str, float]:
+    """Weights of the signals that were present, scaled so they sum to 1."""
+    total = sum(WEIGHTS[k] for k in available)
+    if not total:
+        return {}
+    return {k: round(WEIGHTS[k] / total, 4) for k in WEIGHTS if k in available}
+
+
 def finalize(rep: CandidateReport) -> None:
     """Compute overall score, gates and verdict (call after relative scoring)."""
     sc = rep.scorecard
@@ -155,12 +163,14 @@ def finalize(rep: CandidateReport) -> None:
     rep.gates_failed = gates
     if any(s.stage in INCOMPLETE_ON_ERROR and s.status == StageStatus.error for s in rep.stages):
         sc.overall = None
+        rep.effective_weights = {}
         rep.verdict = Verdict.incomplete
         return
 
     values = {k: getattr(sc, k) for k in WEIGHTS}
     available = {k: v for k, v in values.items() if v is not None}
     total_w = sum(WEIGHTS[k] for k in available)
+    rep.effective_weights = renormalized_weights(set(available))
     overall = sum(WEIGHTS[k] * v for k, v in available.items()) / total_w if total_w else 0.0
     if "build" in gates or "integrity" in gates:
         overall = INTEGRITY_BUILD_OVERALL

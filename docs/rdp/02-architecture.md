@@ -62,16 +62,15 @@ Stale recovery: a row in `running` whose `started_at` is older than 30 minutes i
 `materialize_workspace` writes, under a temp directory:
 
 - every candidate file
-- every task suite, visible and hidden, under `_cj_tests/`
 - the harness scripts
 
-The directory is deleted after the candidate finishes. The Docker backend mounts it read-only at `/workspace` and collects results from a separate output directory.
+`sync_task_suites` then installs only the suites the current stage may see. Visible tests get the public suites. Hidden tests get the hidden suites. Every other stage, including candidate tests, sees no `_cj_tests` directory. The directory is deleted after the candidate finishes. The Docker backend mounts it read-only at `/workspace` and collects results from a separate output directory.
 
 ## Scoring data flow
 
 Each stage returns a `StageResult`. `build_scorecard` reads those results into a `Scorecard`. `apply_relative_performance` then overwrites `performance_score` for the whole cohort: budgeted benchmarks contribute `min(1, budget/median)`, unbudgeted ones contribute `fastest/mine`, and the score is the geometric mean. `finalize` applies gates and the verdict. `rank` orders the cohort.
 
-`EvaluationReport.weights` stores the nominal weight table, not the renormalized weights of a particular candidate.
+`EvaluationReport.weights` stores the nominal weight table. Each candidate's `effective_weights` is the renormalized map `finalize` used for that candidate.
 
 ## GitHub
 

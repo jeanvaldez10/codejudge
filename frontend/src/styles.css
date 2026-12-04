@@ -97,6 +97,7 @@ table.compare { border-collapse: separate; border-spacing: 0; width: 100%; backg
 .badge { margin: 0 8px 0 0; min-width: 64px; text-align: center; }
 .candidate { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; margin: 14px 0; padding: 10px 14px; }
 .candidate > summary { cursor: pointer; }
+.weights-used { margin-left: 8px; }
 .stages { margin-top: 10px; }
 .stage { border-top: 1px solid var(--border); padding: 6px 0; }
 .stage summary { cursor: pointer; display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
