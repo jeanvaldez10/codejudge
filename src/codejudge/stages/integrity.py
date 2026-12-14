@@ -12,8 +12,14 @@ from __future__ import annotations
 import ast
 import re
 
-from codejudge.models import Finding, Severity, StageResult, StageStatus
+from codejudge.config import get_settings
+from codejudge.models import Candidate, Finding, Severity, StageResult, StageStatus, Task
 from codejudge.stages.base import Stage, StageContext
+
+_REDACTION = "[redacted hidden test]"
+# Short lines (`pass`, `assert True`) show up in innocent output. A leak is a
+# distinctive hidden-suite line that the candidate did not already contain.
+_MIN_SECRET_LINE = 12
 
 _FORBIDDEN_IMPORTS = {"pytest", "_pytest", "coverage", "pluggy", "unittest.mock", "ctypes"}
 _FORBIDDEN_CALLS = {
@@ -99,19 +105,21 @@ class IntegrityStage(Stage):
 
     def run(self, ctx: StageContext) -> StageResult:
         findings: list[Finding] = []
-        for path, source in sorted(ctx.candidate.solution_files().items()):
+        sources = {**ctx.candidate.solution_files(), **ctx.candidate.test_files()}
+        for path, source in sorted(sources.items()):
             findings.extend(inspect_source(path, source))
-        if len(ctx.candidate.files) and any(
-            len(s.encode()) > 256 * 1024 for s in ctx.candidate.files.values()
-        ):
-            findings.append(
-                Finding(
-                    tool="integrity",
-                    rule="oversized-file",
-                    message="file exceeds 256 KiB",
-                    severity=Severity.high,
+        limit = get_settings().max_file_bytes
+        for path, source in sorted(ctx.candidate.files.items()):
+            if len(source.encode()) > limit:
+                findings.append(
+                    Finding(
+                        tool="integrity",
+                        rule="oversized-file",
+                        message=f"{path} exceeds {limit} bytes",
+                        severity=Severity.high,
+                        file=path,
+                    )
                 )
-            )
         blocking = [f for f in findings if f.severity in (Severity.critical, Severity.high)]
         return StageResult(
             stage=self.name,
@@ -125,3 +133,74 @@ class IntegrityStage(Stage):
             ),
             findings=findings,
         )
+
+
+def _secret_lines(task: Task, candidate: Candidate) -> set[str]:
+    hidden: set[str] = set()
+    elsewhere: set[str] = set()
+    for suite in task.tests:
+        bucket = hidden if suite.hidden else elsewhere
+        for line in suite.code.splitlines():
+            stripped = line.strip()
+            if stripped:
+                bucket.add(stripped)
+    for source in candidate.files.values():
+        for line in source.splitlines():
+            stripped = line.strip()
+            if stripped:
+                elsewhere.add(stripped)
+    return {line for line in hidden if len(line) >= _MIN_SECRET_LINE and line not in elsewhere}
+
+
+def _redact(text: str, secrets: set[str]) -> tuple[str, bool]:
+    if not text or not secrets:
+        return text, False
+    hit = False
+    pieces: list[str] = []
+    for line in text.splitlines(keepends=True):
+        if any(secret in line for secret in secrets):
+            hit = True
+            newline = "\n" if line.endswith("\n") else ""
+            pieces.append(_REDACTION + newline)
+        else:
+            pieces.append(line)
+    return "".join(pieces), hit
+
+
+def contain_hidden_leaks(
+    task: Task, candidate: Candidate, stages: dict[str, StageResult]
+) -> None:
+    """Redact hidden-suite lines from candidate-test output and fail integrity."""
+    secrets = _secret_lines(task, candidate)
+    stage = stages.get("candidate_tests")
+    if stage is None or not secrets:
+        return
+    leaked = False
+    stage.logs, hit = _redact(stage.logs, secrets)
+    leaked = leaked or hit
+    for test in stage.tests:
+        if test.message:
+            test.message, hit = _redact(test.message, secrets)
+            leaked = leaked or hit
+    if not leaked:
+        return
+    finding = Finding(
+        tool="integrity",
+        rule="hidden-suite-leak",
+        message="candidate test output contained a line from a hidden suite",
+        severity=Severity.critical,
+    )
+    integrity = stages.get("integrity")
+    if integrity is None:
+        stages["integrity"] = StageResult(
+            stage="integrity",
+            status=StageStatus.failed,
+            score=0,
+            summary=finding.message,
+            findings=[finding],
+        )
+        return
+    integrity.findings.append(finding)
+    integrity.status = StageStatus.failed
+    integrity.score = 0
+    integrity.summary = finding.message

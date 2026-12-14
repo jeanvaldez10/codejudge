@@ -49,7 +49,7 @@ Default database with no configuration is SQLite (`sqlite:///./codejudge.db`). P
 ## Request lifecycle
 
 1. `PUT /api/tasks/{id}` stores the full spec, including hidden tests.
-2. `POST /api/submissions` checks candidate count (`CODEJUDGE_MAX_CANDIDATES`, default 8) and file size (`CODEJUDGE_MAX_FILE_BYTES`, default 256 KiB), snapshots the task, and inserts a row with status `queued`.
+2. `POST /api/submissions` checks candidate count (`CODEJUDGE_MAX_CANDIDATES`, default 8), snapshots the task, and inserts a row with status `queued`. File size (`CODEJUDGE_MAX_FILE_BYTES`, default 256 KiB) is enforced when a `Candidate` is validated, so the CLI and the API share it. The integrity stage reads the same setting.
 3. A worker calls `claim_next`. The oldest queued id is updated to `running` only if it is still queued. Five attempts, then it moves on.
 4. `process` loads the snapshot, runs `evaluate`, and writes `completed` plus the report, or `failed` plus a traceback.
 5. If the row has GitHub metadata and the run completed, the worker posts a commit status and, when `pr_number` is set, a PR comment. The comment is the redacted report.
@@ -62,16 +62,15 @@ Stale recovery: a row in `running` whose `started_at` is older than 30 minutes i
 `materialize_workspace` writes, under a temp directory:
 
 - every candidate file
-- every task suite, visible and hidden, under `_cj_tests/`
 - the harness scripts
 
-The directory is deleted after the candidate finishes. The Docker backend mounts it read-only at `/workspace` and collects results from a separate output directory.
+`sync_task_suites` then installs only the suites the current stage may see. Visible tests get the public suites. Hidden tests get the hidden suites. Every other stage, including candidate tests, sees no `_cj_tests` directory. The directory is deleted after the candidate finishes. The Docker backend mounts it read-only at `/workspace` and collects results from a separate output directory.
 
 ## Scoring data flow
 
 Each stage returns a `StageResult`. `build_scorecard` reads those results into a `Scorecard`. `apply_relative_performance` then overwrites `performance_score` for the whole cohort: budgeted benchmarks contribute `min(1, budget/median)`, unbudgeted ones contribute `fastest/mine`, and the score is the geometric mean. `finalize` applies gates and the verdict. `rank` orders the cohort.
 
-`EvaluationReport.weights` stores the nominal weight table, not the renormalized weights of a particular candidate.
+`EvaluationReport.weights` stores the nominal weight table. Each candidate's `effective_weights` is the renormalized map `finalize` used for that candidate.
 
 ## GitHub
 

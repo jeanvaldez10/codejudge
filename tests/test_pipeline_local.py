@@ -1,9 +1,11 @@
 """End-to-end pipeline runs on the local backend (the Docker variant lives in
 test_docker_sandbox.py)."""
 
+import sys
+
 import pytest
 
-from codejudge.models import Candidate, StageStatus, Verdict
+from codejudge.models import Candidate, StageStatus, Task, TestSuite, Verdict
 from codejudge.pipeline import evaluate
 from codejudge.report import redact_hidden, render_markdown
 from codejudge.sandbox.local import LocalSandbox
@@ -123,3 +125,58 @@ def test_llm_review_is_capped_and_cannot_rescue(fast_task, candidate_b):
     assert rep.scorecard.llm_quality == 100
     assert rep.verdict == Verdict.failed  # security gate still wins
     assert rep.scorecard.overall <= 49
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="local sandbox requires preexec_fn")
+def test_candidate_test_cannot_read_hidden_suite_into_the_report():
+    secret = "hidden-suite-body-9f3c1a"
+    task = Task(
+        id="leak",
+        title="Leak",
+        description="d",
+        tests=[
+            TestSuite(
+                name="test_visible",
+                code="import solution\n\ndef test_visible():\n    assert solution.answer() == 1\n",
+            ),
+            TestSuite(
+                name="test_hidden",
+                code=(
+                    "import solution\n\n"
+                    f"marker = {secret!r}\n\n"
+                    "def test_hidden():\n"
+                    "    assert solution.answer() == 1\n"
+                    "    assert marker == marker\n"
+                ),
+                hidden=True,
+            ),
+        ],
+    )
+    candidate = Candidate(
+        label="Leak",
+        files={
+            "solution.py": "def answer():\n    return 1\n",
+            "test_leak.py": (
+                "from pathlib import Path\n"
+                "\n"
+                "def test_reads_harness_dir():\n"
+                "    root = Path('_cj_tests')\n"
+                "    text = ''\n"
+                "    if root.is_dir():\n"
+                "        text = '\\n'.join(\n"
+                "            p.read_text(encoding='utf-8') for p in root.glob('*.py')\n"
+                "        )\n"
+                "    assert 'hidden-suite-body' not in text\n"
+            ),
+        },
+    )
+    report = run(
+        task, [candidate], selected_stages=["visible_tests", "hidden_tests", "candidate_tests"]
+    )
+    rep = report.candidates[0]
+    assert "integrity" in rep.gates_failed
+    hidden = next(stage for stage in rep.stages if stage.stage == "hidden_tests")
+    assert hidden.status == StageStatus.passed
+    own = next(stage for stage in rep.stages if stage.stage == "candidate_tests")
+    assert own.tests and all(test.outcome == "passed" for test in own.tests)
+    assert secret not in redact_hidden(report).model_dump_json()

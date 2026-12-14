@@ -15,11 +15,14 @@ from codejudge.report import render_markdown
 from codejudge.scoring import (
     INTEGRITY_BUILD_OVERALL,
     OTHER_GATE_CAP,
+    WEIGHTS,
     apply_relative_performance,
     build_scorecard,
     finalize,
     rank,
 )
+
+
 def tc(cat, ok, hidden=False):
     return TestCaseResult(
         nodeid=f"x::{cat}{ok}",
@@ -45,6 +48,25 @@ def test_categories_scored_separately():
     tests = [tc(TestCategory.correctness, True)] * 3 + [tc(TestCategory.edge_case, False)]
     sc = build_scorecard({"hidden_tests": stage("hidden_tests", tests=tests)})
     assert sc.functional_correctness == 100 and sc.edge_case_handling == 0
+
+
+def test_zero_correctness_still_gates():
+    tests = [tc(TestCategory.correctness, False)] * 2
+    r = report(
+        "a", [stage("build"), stage("visible_tests", status=StageStatus.failed, tests=tests)]
+    )
+    finalize(r)
+    assert r.scorecard.functional_correctness == 0
+    assert r.verdict == Verdict.failed
+    assert "functional_correctness" in r.gates_failed
+
+
+def test_other_categories_do_not_fill_functional_correctness():
+    tests = [tc(TestCategory.edge_case, True), tc(TestCategory.integration, False)]
+    sc = build_scorecard({"hidden_tests": stage("hidden_tests", tests=tests)})
+    assert sc.functional_correctness is None
+    assert sc.edge_case_handling == 100
+    assert sc.integration == 0
 
 
 def test_llm_weight_renormalised_when_missing():
@@ -239,6 +261,7 @@ def test_stage_error_is_incomplete_and_leaves_overall_unset(stage_name):
     finalize(r)
     assert r.verdict == Verdict.incomplete
     assert r.scorecard.overall is None
+    assert r.effective_weights == {}
 
 
 def test_performance_or_llm_error_stays_a_dropped_signal():
@@ -284,3 +307,58 @@ def test_markdown_renders_incomplete_without_a_fake_zero():
     )
     assert "incomplete" in md
     assert "overall n/a" in md
+    assert "Weights used" not in md
+
+
+def test_effective_weights_renormalize_the_signals_that_ran():
+    r = report(
+        "a",
+        [stage("build"), stage("static_analysis", score=80), stage("security", score=40)],
+    )
+    finalize(r)
+    assert r.effective_weights == {"static_quality": 0.5, "security_score": 0.5}
+    assert r.scorecard.overall == 60.0
+
+
+def test_effective_weights_match_nominal_when_every_signal_is_present():
+    tests = [
+        tc(TestCategory.correctness, True),
+        tc(TestCategory.edge_case, True),
+        tc(TestCategory.integration, True),
+    ]
+    r = report(
+        "a",
+        [
+            stage("build"),
+            stage("visible_tests", tests=tests),
+            stage("candidate_tests", score=70),
+            stage("static_analysis", score=80),
+            stage("security", score=90),
+            stage("performance", score=60),
+            stage("llm_review", score=50),
+        ],
+    )
+    finalize(r)
+    assert r.effective_weights == {key: round(value, 4) for key, value in WEIGHTS.items()}
+    same = render_markdown(
+        EvaluationReport(
+            task_id="t", task_title="T", candidates=[r], ranking=["a"], weights=dict(WEIGHTS)
+        )
+    )
+    assert "Weights used" not in same
+
+
+def test_markdown_shows_effective_weights_when_they_differ_from_nominal():
+    r = report("a", [stage("build"), stage("static_analysis", score=80)])
+    finalize(r)
+    stored = EvaluationReport(
+        task_id="t",
+        task_title="T",
+        candidates=[r],
+        ranking=["a"],
+        weights=dict(WEIGHTS),
+    )
+    md = render_markdown(stored)
+    assert stored.weights == WEIGHTS
+    assert stored.weights != r.effective_weights
+    assert "Weights used: Static quality 100%" in md

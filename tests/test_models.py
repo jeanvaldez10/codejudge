@@ -1,7 +1,9 @@
 import pytest
 from pydantic import ValidationError
 
-from codejudge.models import Candidate, SubmissionRequest, Task, TestSuite
+from codejudge.config import get_settings
+from codejudge.loader import load_candidate
+from codejudge.models import Candidate, SubmissionRequest, Task, TestCategory, TestSuite
 
 
 @pytest.mark.parametrize(
@@ -41,6 +43,41 @@ def test_public_view_hides_hidden_tests():
 def test_benchmarks_need_entrypoint():
     with pytest.raises(ValidationError):
         Task(id="t", title="t", description="d", benchmarks=[{"name": "b", "setup": "args=()"}])
+
+
+def test_task_with_tests_needs_a_correctness_suite():
+    with pytest.raises(ValidationError, match="correctness"):
+        Task(
+            id="t",
+            title="t",
+            description="d",
+            tests=[TestSuite(name="test_edge", code="x", category=TestCategory.edge_case)],
+        )
+    Task(id="t", title="t", description="d")
+    Task(
+        id="t",
+        title="t",
+        description="d",
+        tests=[
+            TestSuite(name="test_ok", code="x"),
+            TestSuite(name="test_edge", code="y", category=TestCategory.edge_case),
+        ],
+    )
+
+
+def test_candidate_file_size_uses_the_setting(monkeypatch, tmp_path):
+    payload = "x" * (256 * 1024 + 1)
+    with pytest.raises(ValidationError, match="exceeds"):
+        Candidate(label="x", files={"solution.py": payload})
+    monkeypatch.setenv("CODEJUDGE_MAX_FILE_BYTES", str(300 * 1024))
+    get_settings.cache_clear()
+    Candidate(label="x", files={"solution.py": payload})
+    path = tmp_path / "solution.py"
+    path.write_text("123456789", encoding="utf-8")
+    monkeypatch.setenv("CODEJUDGE_MAX_FILE_BYTES", "8")
+    get_settings.cache_clear()
+    with pytest.raises(ValidationError, match="exceeds"):
+        load_candidate(f"Big={path}")
 
 
 def test_submission_requires_task_xor_id():

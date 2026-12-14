@@ -11,7 +11,7 @@ Routes validate and insert a `queued` row. They do not call `evaluate`. Executio
 - Mutating routes use `require_token` when `CODEJUDGE_API_TOKEN` is set.
 - Hidden task bodies and unredacted reports require a matching bearer token. An empty token is not a privileged caller unless `CODEJUDGE_ALLOW_OPEN_ACCESS=1` (that flag arrives with M2; do not add it early).
 - `GET` list payloads omit source and hidden failure text.
-- Enforce `CODEJUDGE_MAX_FILE_BYTES` and `CODEJUDGE_MAX_CANDIDATES` before insert. Relative performance is only valid inside one submission.
+- Enforce `CODEJUDGE_MAX_FILE_BYTES` and `CODEJUDGE_MAX_CANDIDATES` before insert. The byte limit is `Settings.max_file_bytes`. `Candidate` validation and the integrity stage both read it; do not hardcode 256 KiB. Relative performance is only valid inside one submission.
 - Claim a job with the conditional `queued` → `running` update. Do not add a second queue.
 
 ```python

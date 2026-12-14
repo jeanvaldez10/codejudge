@@ -157,12 +157,6 @@ def _enqueue(
     settings = get_settings()
     if len(req.candidates) > settings.max_candidates:
         raise HTTPException(413, f"at most {settings.max_candidates} candidates per submission")
-    for c in req.candidates:
-        for path, src in c.files.items():
-            if len(src.encode()) > settings.max_file_bytes:
-                raise HTTPException(
-                    413, f"{c.label}/{path} exceeds {settings.max_file_bytes} bytes"
-                )
     with session_scope() as s:
         if req.task is not None:
             task = req.task

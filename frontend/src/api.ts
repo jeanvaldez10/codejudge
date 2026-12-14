@@ -58,6 +58,7 @@ export interface CandidateReport {
   gates_failed: string[];
   scorecard: Scorecard;
   stages: Stage[];
+  effective_weights: Record<string, number>;
 }
 
 export interface Report {
@@ -65,6 +66,7 @@ export interface Report {
   task_title: string;
   candidates: CandidateReport[];
   ranking: string[];
+  weights: Record<string, number>;
   notes: string[];
 }
 

@@ -8,7 +8,7 @@ alwaysApply: false
 
 Weights live in `WEIGHTS` in `scoring.py`. Do not duplicate them in the README, the API, or the dashboard.
 
-- Functional correctness is the pass rate of category `correctness`. Edge-case and integration rates stay separate.
+- Functional correctness is the pass rate of category `correctness`. Edge-case and integration rates stay separate. Do not fill a missing correctness rate from the other categories. A task with tests must include a correctness suite.
 - Own-test coverage counts only when those tests pass. A missing signal is omitted and the remaining weights are renormalized.
 - Unbudgeted performance is `fastest / this` inside one `evaluate` call. Do not compare scores across submissions.
 - `finalize` runs after `apply_relative_performance`.

@@ -36,6 +36,39 @@ def _overall(v: float | None) -> str:
     return "n/a" if v is None else f"{v:.1f}"
 
 
+_WEIGHT_LABELS = (
+    ("functional_correctness", "Functional correctness"),
+    ("edge_case_handling", "Edge-case handling"),
+    ("integration", "Integration"),
+    ("test_coverage", "Own-test coverage"),
+    ("static_quality", "Static quality"),
+    ("security_score", "Security"),
+    ("performance_score", "Performance"),
+    ("llm_quality", "LLM quality"),
+)
+
+
+def _weight_pct(weight: float) -> str:
+    pct = weight * 100
+    if abs(pct - round(pct)) < 0.05:
+        return f"{pct:.0f}%"
+    return f"{pct:.1f}%"
+
+
+def _format_weights(weights: dict[str, float]) -> str:
+    return ", ".join(
+        f"{label} {_weight_pct(weights[key])}" for key, label in _WEIGHT_LABELS if key in weights
+    )
+
+
+def _weights_differ(nominal: dict[str, float], effective: dict[str, float]) -> bool:
+    if not effective:
+        return False
+    if set(effective) != set(nominal):
+        return True
+    return any(abs(nominal[key] - effective.get(key, 0.0)) > 1e-6 for key in nominal)
+
+
 def comparison_rows(report: EvaluationReport) -> list[tuple[str, list[str]]]:
     cs = report.candidates
     sc = [c.scorecard for c in cs]
@@ -74,7 +107,7 @@ def render_markdown(report: EvaluationReport) -> str:
         lines.append("| " + " | ".join([name, *vals]) + " |")
     lines.append("")
     for c in report.candidates:
-        lines += _candidate_section(c)
+        lines += _candidate_section(c, report.weights)
     if report.notes:
         lines.append("## Notes")
         lines += [f"- {n}" for n in report.notes]
@@ -82,9 +115,11 @@ def render_markdown(report: EvaluationReport) -> str:
     return "\n".join(lines)
 
 
-def _candidate_section(c: CandidateReport) -> list[str]:
+def _candidate_section(c: CandidateReport, nominal_weights: dict[str, float]) -> list[str]:
     title = f"## {c.label}" + (f" ({c.model})" if c.model else "")
     lines = [title, "", f"Verdict: **{c.verdict.value}** · overall {_overall(c.scorecard.overall)}", ""]
+    if _weights_differ(nominal_weights, c.effective_weights):
+        lines += [f"Weights used: {_format_weights(c.effective_weights)}", ""]
     lines.append("| Stage | Status | Score | Summary |")
     lines.append("|---|---|---|---|")
     for s in c.stages:

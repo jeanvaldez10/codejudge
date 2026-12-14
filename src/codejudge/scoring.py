@@ -82,13 +82,14 @@ def build_scorecard(stages: dict[str, StageResult]) -> Scorecard:
             aborted |= r.status == StageStatus.failed and r.metrics.get("total") is None
     sc = Scorecard()
     if task_tests or aborted:
-        sc.functional_correctness = _rate(task_tests, TestCategory.correctness) or (
-            0.0 if aborted else None
-        )
+        # ``0.0`` is a measured miss. Only an absent category stays unset,
+        # and a runner abort with no results is a zero, not a dropped signal.
+        correctness = _rate(task_tests, TestCategory.correctness)
+        if correctness is None and aborted:
+            correctness = 0.0
+        sc.functional_correctness = correctness
         sc.edge_case_handling = _rate(task_tests, TestCategory.edge_case)
         sc.integration = _rate(task_tests, TestCategory.integration)
-        if sc.functional_correctness is None and not aborted:
-            sc.functional_correctness = _rate(task_tests)
     ct = stages.get("candidate_tests")
     if _ok(ct) and ct is not None:
         sc.test_coverage = ct.score
@@ -136,6 +137,14 @@ def apply_relative_performance(reports: list[CandidateReport]) -> None:
             rep.scorecard.performance_score = perf.score
 
 
+def renormalized_weights(available: set[str]) -> dict[str, float]:
+    """Weights of the signals that were present, scaled so they sum to 1."""
+    total = sum(WEIGHTS[k] for k in available)
+    if not total:
+        return {}
+    return {k: round(WEIGHTS[k] / total, 4) for k in WEIGHTS if k in available}
+
+
 def finalize(rep: CandidateReport) -> None:
     """Compute overall score, gates and verdict (call after relative scoring)."""
     sc = rep.scorecard
@@ -155,12 +164,14 @@ def finalize(rep: CandidateReport) -> None:
     rep.gates_failed = gates
     if any(s.stage in INCOMPLETE_ON_ERROR and s.status == StageStatus.error for s in rep.stages):
         sc.overall = None
+        rep.effective_weights = {}
         rep.verdict = Verdict.incomplete
         return
 
     values = {k: getattr(sc, k) for k in WEIGHTS}
     available = {k: v for k, v in values.items() if v is not None}
     total_w = sum(WEIGHTS[k] for k in available)
+    rep.effective_weights = renormalized_weights(set(available))
     overall = sum(WEIGHTS[k] * v for k, v in available.items()) / total_w if total_w else 0.0
     if "build" in gates or "integrity" in gates:
         overall = INTEGRITY_BUILD_OVERALL
