@@ -12,6 +12,7 @@ from __future__ import annotations
 import ast
 import re
 
+from codejudge.config import get_settings
 from codejudge.models import Candidate, Finding, Severity, StageResult, StageStatus, Task
 from codejudge.stages.base import Stage, StageContext
 
@@ -107,17 +108,18 @@ class IntegrityStage(Stage):
         sources = {**ctx.candidate.solution_files(), **ctx.candidate.test_files()}
         for path, source in sorted(sources.items()):
             findings.extend(inspect_source(path, source))
-        if len(ctx.candidate.files) and any(
-            len(s.encode()) > 256 * 1024 for s in ctx.candidate.files.values()
-        ):
-            findings.append(
-                Finding(
-                    tool="integrity",
-                    rule="oversized-file",
-                    message="file exceeds 256 KiB",
-                    severity=Severity.high,
+        limit = get_settings().max_file_bytes
+        for path, source in sorted(ctx.candidate.files.items()):
+            if len(source.encode()) > limit:
+                findings.append(
+                    Finding(
+                        tool="integrity",
+                        rule="oversized-file",
+                        message=f"{path} exceeds {limit} bytes",
+                        severity=Severity.high,
+                        file=path,
+                    )
                 )
-            )
         blocking = [f for f in findings if f.severity in (Severity.critical, Severity.high)]
         return StageResult(
             stage=self.name,

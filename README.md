@@ -57,6 +57,9 @@ stages depend on them.
   correctness → verdict `fail`. Build or integrity failure sets the overall
   score to 0. A security or correctness gate caps the overall score at 49, so
   a gated candidate cannot outrank a passing one.
+* Functional correctness is the pass rate of category `correctness` only.
+  Edge-case and integration rates stay on their own weights. A task that
+  includes tests must include a `correctness` suite.
 * Rank is verdict first (`pass`, then `pass_with_warnings`, then `fail`),
   then overall score, then functional correctness. A clean pass at 60
   outranks a warned pass at 95. `incomplete` ranks with `fail`.
@@ -275,6 +278,10 @@ benchmarks:
               cache.put(i % 3000, i)
 rubric: [readability, maintainability, idiomatic_usage, error_handling, algorithmic_reasoning]
 ```
+
+A task that includes tests must include a suite in category `correctness`.
+Each candidate file must be at most `CODEJUDGE_MAX_FILE_BYTES` (default
+256 KiB). The CLI, the API, and the integrity stage use that one limit.
 
 ## Development
 

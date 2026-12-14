@@ -79,6 +79,18 @@ def test_token_required_when_configured(client, monkeypatch, quick_task):
     assert any(t["hidden"] for t in full["tests"])
 
 
+def test_rejects_oversized_candidate_file(client, quick_task):
+    big = "x" * (256 * 1024 + 1)
+    r = client.post(
+        "/api/submissions",
+        json={
+            "task": quick_task.model_dump(mode="json"),
+            "candidates": [{"label": "x", "files": {"solution.py": big}}],
+        },
+    )
+    assert r.status_code == 422
+
+
 def test_rejects_unknown_task_and_bad_files(client, candidate_a):
     r = client.post(
         "/api/submissions", json={"task_id": "nope", "candidates": [candidate_a.model_dump()]}

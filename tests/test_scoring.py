@@ -50,6 +50,25 @@ def test_categories_scored_separately():
     assert sc.functional_correctness == 100 and sc.edge_case_handling == 0
 
 
+def test_zero_correctness_still_gates():
+    tests = [tc(TestCategory.correctness, False)] * 2
+    r = report(
+        "a", [stage("build"), stage("visible_tests", status=StageStatus.failed, tests=tests)]
+    )
+    finalize(r)
+    assert r.scorecard.functional_correctness == 0
+    assert r.verdict == Verdict.failed
+    assert "functional_correctness" in r.gates_failed
+
+
+def test_other_categories_do_not_fill_functional_correctness():
+    tests = [tc(TestCategory.edge_case, True), tc(TestCategory.integration, False)]
+    sc = build_scorecard({"hidden_tests": stage("hidden_tests", tests=tests)})
+    assert sc.functional_correctness is None
+    assert sc.edge_case_handling == 100
+    assert sc.integration == 0
+
+
 def test_llm_weight_renormalised_when_missing():
     r = report("a", [stage("build"), stage("static_analysis", score=80)])
     finalize(r)

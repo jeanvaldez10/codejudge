@@ -82,13 +82,14 @@ def build_scorecard(stages: dict[str, StageResult]) -> Scorecard:
             aborted |= r.status == StageStatus.failed and r.metrics.get("total") is None
     sc = Scorecard()
     if task_tests or aborted:
-        sc.functional_correctness = _rate(task_tests, TestCategory.correctness) or (
-            0.0 if aborted else None
-        )
+        # ``0.0`` is a measured miss. Only an absent category stays unset,
+        # and a runner abort with no results is a zero, not a dropped signal.
+        correctness = _rate(task_tests, TestCategory.correctness)
+        if correctness is None and aborted:
+            correctness = 0.0
+        sc.functional_correctness = correctness
         sc.edge_case_handling = _rate(task_tests, TestCategory.edge_case)
         sc.integration = _rate(task_tests, TestCategory.integration)
-        if sc.functional_correctness is None and not aborted:
-            sc.functional_correctness = _rate(task_tests)
     ct = stages.get("candidate_tests")
     if _ok(ct) and ct is not None:
         sc.test_coverage = ct.score

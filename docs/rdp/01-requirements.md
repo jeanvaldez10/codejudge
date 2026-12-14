@@ -25,7 +25,7 @@ There is no user, team, or organization model. One optional bearer token (`CODEJ
 
 ## Evaluation contract
 
-A submission names exactly one of `task` or `task_id`, and one or more candidates with unique labels. Each candidate is a map of relative `.py` paths to source and must be able to provide `<module>.py` (default `solution.py`). Files named `test_*.py` are the candidate's own tests. Reserved names (`conftest.py`, pytest/mypy/ruff config, `sitecustomize.py`, anything starting with `_cj_`) are rejected.
+A submission names exactly one of `task` or `task_id`, and one or more candidates with unique labels. Each candidate is a map of relative `.py` paths to source and must be able to provide `<module>.py` (default `solution.py`). Each file must be at most `CODEJUDGE_MAX_FILE_BYTES` (default 256 KiB). The CLI, the API, and the integrity stage use that one limit. Files named `test_*.py` are the candidate's own tests. Reserved names (`conftest.py`, pytest/mypy/ruff config, `sitecustomize.py`, anything starting with `_cj_`) are rejected.
 
 Stages run in this order. A selected subset still runs `integrity` and `build` first, because later stages depend on them.
 
@@ -60,7 +60,7 @@ Signals that did not run are left out and the remaining weights are renormalized
 
 Unbudgeted performance is relative to the fastest candidate in the same evaluation. It is not comparable across submissions or runs.
 
-Functional correctness is the pass rate of tests in category `correctness`. Edge-case and integration rates are separate. A task with no `correctness` suites falls back to the pass rate of all task tests for the functional-correctness signal.
+Functional correctness is the pass rate of tests in category `correctness`. Edge-case and integration rates are separate and are not copied into that signal. A task with any tests must include at least one suite in category `correctness`. A task with no tests is valid.
 
 ### Verdict and rank
 
@@ -91,7 +91,7 @@ Candidate code and the tests that call it share an interpreter. The integrity st
 
 ## Task contract
 
-A task is YAML (or the JSON body of `PUT /api/tasks/{id}`). Required: `id`, `title`, `description`. Language is Python only. Benchmarks either call `entrypoint` or define `bench(module)` in trusted setup code. The setup runs in the sandbox, not on the host. Hidden suites are part of the stored spec. A submission stores a snapshot of the spec, so a later task edit does not change a past result.
+A task is YAML (or the JSON body of `PUT /api/tasks/{id}`). Required: `id`, `title`, `description`. Language is Python only. A task that ships tests must include a suite in category `correctness`. Benchmarks either call `entrypoint` or define `bench(module)` in trusted setup code. The setup runs in the sandbox, not on the host. Hidden suites are part of the stored spec. A submission stores a snapshot of the spec, so a later task edit does not change a past result.
 
 Reference solutions in `tasks/` must pass their own hidden tests. `tests/test_task_library.py` enforces that.
 

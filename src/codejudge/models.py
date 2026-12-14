@@ -9,6 +9,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from codejudge.config import get_settings
+
 # ---------------------------------------------------------------------------
 # Tasks
 # ---------------------------------------------------------------------------
@@ -127,6 +129,8 @@ class Task(BaseModel):
         names = [s.name for s in self.tests]
         if len(names) != len(set(names)):
             raise ValueError("test suite names must be unique")
+        if self.tests and not any(s.category == TestCategory.correctness for s in self.tests):
+            raise ValueError("a task with tests must include a correctness suite")
         return self
 
     def public_view(self) -> dict[str, Any]:
@@ -154,12 +158,15 @@ class Candidate(BaseModel):
     def _safe_paths(cls, files: dict[str, str]) -> dict[str, str]:
         if not files:
             raise ValueError("candidate must contain at least one file")
-        for path in files:
+        limit = get_settings().max_file_bytes
+        for path, source in files.items():
             p = PurePosixPath(path)
             if p.is_absolute() or ".." in p.parts or not _FILENAME_RE.match(path):
                 raise ValueError(f"illegal file path: {path!r}")
             if p.name in RESERVED_FILENAMES or p.name.startswith("_cj_"):
                 raise ValueError(f"reserved file name not allowed: {path!r}")
+            if len(source.encode()) > limit:
+                raise ValueError(f"{path} exceeds {limit} bytes")
         return files
 
     def solution_files(self) -> dict[str, str]:

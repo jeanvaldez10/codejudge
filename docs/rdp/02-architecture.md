@@ -49,7 +49,7 @@ Default database with no configuration is SQLite (`sqlite:///./codejudge.db`). P
 ## Request lifecycle
 
 1. `PUT /api/tasks/{id}` stores the full spec, including hidden tests.
-2. `POST /api/submissions` checks candidate count (`CODEJUDGE_MAX_CANDIDATES`, default 8) and file size (`CODEJUDGE_MAX_FILE_BYTES`, default 256 KiB), snapshots the task, and inserts a row with status `queued`.
+2. `POST /api/submissions` checks candidate count (`CODEJUDGE_MAX_CANDIDATES`, default 8), snapshots the task, and inserts a row with status `queued`. File size (`CODEJUDGE_MAX_FILE_BYTES`, default 256 KiB) is enforced when a `Candidate` is validated, so the CLI and the API share it. The integrity stage reads the same setting.
 3. A worker calls `claim_next`. The oldest queued id is updated to `running` only if it is still queued. Five attempts, then it moves on.
 4. `process` loads the snapshot, runs `evaluate`, and writes `completed` plus the report, or `failed` plus a traceback.
 5. If the row has GitHub metadata and the run completed, the worker posts a commit status and, when `pr_number` is set, a PR comment. The comment is the redacted report.
