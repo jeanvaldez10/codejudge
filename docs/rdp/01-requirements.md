@@ -21,7 +21,7 @@ Two jobs fall out of that:
 | Candidate author / pull request | Submits code through the API, the CLI, the dashboard, or a GitHub pull request that contains `.codejudge.yml`. |
 | Reviewer model | Scores a fixed rubric from the public task, the candidate source, and a redacted evidence summary. It is not an actor with authority over the verdict. |
 
-There is no user, team, or organization model. One optional bearer token (`CODEJUDGE_API_TOKEN`) protects mutating routes and the privileged view of hidden material.
+There is no user, team, or organization model. One optional bearer token (`CODEJUDGE_API_TOKEN`) protects mutating routes and the privileged view of hidden material. An empty token is not privileged. `CODEJUDGE_ALLOW_OPEN_ACCESS=1` publishes hidden material only when no token is configured.
 
 ## Evaluation contract
 

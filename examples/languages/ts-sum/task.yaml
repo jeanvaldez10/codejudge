@@ -1,0 +1,11 @@
+id: ts-sum
+title: Sum two numbers
+language: typescript
+module: solution
+description: |
+  Export `function add(a: number, b: number): number`.
+  Reject values that are not finite numbers by throwing TypeError.
+tests:
+  - name: test_basic
+    category: correctness
+    file: tests/test_basic.ts

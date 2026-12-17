@@ -9,3 +9,4 @@ candidates:
     model: assistant-b
     path: tasks/interval-merge/candidates/model_b
 # stages: [visible_tests, hidden_tests, security]   # optional subset
+# fail_under: 70   # optional; status is failure when the best score is below this

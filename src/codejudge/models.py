@@ -10,13 +10,14 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from codejudge.config import get_settings
+from codejudge.filespec import is_source_path, is_test_path
 
 # ---------------------------------------------------------------------------
 # Tasks
 # ---------------------------------------------------------------------------
 
 _MODULE_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
-_FILENAME_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_./-]*\.py$")
+LanguageName = Literal["python", "javascript", "typescript", "java", "go", "cpp"]
 
 # Files a candidate may never provide: they would let submitted code hook
 # into, reconfigure or replace the test harness itself.
@@ -96,7 +97,7 @@ class Task(BaseModel):
     id: str = Field(pattern=r"^[a-z0-9][a-z0-9_-]{0,63}$")
     title: str
     description: str = Field(description="The prompt given to the code generator.")
-    language: Literal["python"] = "python"
+    language: LanguageName = "python"
     module: str = Field(default="solution", description="Module candidates must provide.")
     entrypoint: str | None = Field(
         default=None, description="Callable in `module` used by benchmarks."
@@ -160,22 +161,20 @@ class Candidate(BaseModel):
             raise ValueError("candidate must contain at least one file")
         limit = get_settings().max_file_bytes
         for path, source in files.items():
-            p = PurePosixPath(path)
-            if p.is_absolute() or ".." in p.parts or not _FILENAME_RE.match(path):
+            if not is_source_path(path):
                 raise ValueError(f"illegal file path: {path!r}")
-            if p.name in RESERVED_FILENAMES or p.name.startswith("_cj_"):
+            name = PurePosixPath(path).name
+            if name in RESERVED_FILENAMES or name.startswith("_cj_"):
                 raise ValueError(f"reserved file name not allowed: {path!r}")
             if len(source.encode()) > limit:
                 raise ValueError(f"{path} exceeds {limit} bytes")
         return files
 
     def solution_files(self) -> dict[str, str]:
-        return {
-            k: v for k, v in self.files.items() if not PurePosixPath(k).name.startswith("test_")
-        }
+        return {k: v for k, v in self.files.items() if not is_test_path(k)}
 
     def test_files(self) -> dict[str, str]:
-        return {k: v for k, v in self.files.items() if PurePosixPath(k).name.startswith("test_")}
+        return {k: v for k, v in self.files.items() if is_test_path(k)}
 
 
 class SubmissionRequest(BaseModel):

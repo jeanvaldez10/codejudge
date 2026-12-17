@@ -1,6 +1,6 @@
 # Roadmap and milestones
 
-No milestone below is started until the package is approved. M1 is the proposed first slice. Each milestone is shippable on its own. Later roadmap items are constraints on the design, not a commitment to build them.
+M1, M2, and M3 are implemented. R1–R7 have a first implementation; the progress tracker records what is still unverified. Each milestone is shippable on its own.
 
 ## Milestone plan
 

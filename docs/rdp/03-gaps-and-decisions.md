@@ -1,6 +1,6 @@
 # Gaps, contradictions, and decisions
 
-Each item is something a reader of the README cannot settle from the README alone, or a place where the code does something the README does not say. The recommendation is the proposed spec. D1–D5, D9, and D12 are in the code. D6–D8, D10, D11, D13, and D14 are still open. `scoring.functional_from` is not part of D12; a task with tests must include a correctness suite instead.
+Each item is something a reader of the README cannot settle from the README alone, or a place where the code does something the README does not say. The recommendation is the proposed spec. D1–D14 are in the code. `scoring.functional_from` is not part of D12; a task with tests must include a correctness suite instead.
 
 ## Decisions that change verdicts
 

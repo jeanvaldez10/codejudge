@@ -47,6 +47,16 @@ header {
 }
 header h1 { margin: 0; font-size: 18px; }
 .tagline { color: var(--muted); flex: 1; }
+.nav { display: flex; gap: 6px; }
+.nav button.active { border-color: var(--accent); }
+.page { padding: 20px; }
+.table-wrap { overflow-x: auto; }
+table.board { width: 100%; }
+table.board th, table.board td { border-bottom: 1px solid var(--border); padding: 6px 10px 6px 0; vertical-align: top; }
+input.token {
+  margin-left: auto; width: 140px; font: inherit; padding: 4px 8px;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: inherit;
+}
 .layout { display: grid; grid-template-columns: 280px 1fr; min-height: calc(100vh - 56px); }
 aside { border-right: 1px solid var(--border); padding: 12px; background: var(--panel); }
 aside h2, main h2 { font-size: 15px; margin: 4px 0 10px; }

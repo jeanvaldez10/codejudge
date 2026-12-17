@@ -44,6 +44,20 @@ class RepoConfig(BaseModel):
     task_id: str
     candidates: list[RepoCandidate] = Field(min_length=1)
     stages: list[str] | None = None
+    fail_under: float | None = None
+    checks: bool = False
+
+
+class RepoConfigError(Exception):
+    """``.codejudge.yml`` is missing or cannot be parsed.
+
+    ``kind`` is ``absent`` when the file is not in the repository and
+    ``invalid`` when it is present but not a usable config.
+    """
+
+    def __init__(self, kind: str, detail: str) -> None:
+        self.kind = kind
+        super().__init__(detail)
 
 
 class GitHubEvaluateRequest(BaseModel):
@@ -106,7 +120,44 @@ def fetch_python_files(client: httpx.Client, repo: str, path: str, ref: str) -> 
 
 
 def load_repo_config(client: httpx.Client, repo: str, ref: str) -> RepoConfig:
-    return RepoConfig.model_validate(yaml.safe_load(_get_raw(client, repo, CONFIG_FILE, ref)))
+    r = client.get(
+        f"/repos/{repo}/contents/{CONFIG_FILE}",
+        params={"ref": ref},
+        headers={"Accept": "application/vnd.github.raw+json"},
+    )
+    if r.status_code == 404:
+        raise RepoConfigError("absent", f"missing {CONFIG_FILE}")
+    if r.status_code >= 400:
+        raise RepoConfigError("invalid", f"could not read {CONFIG_FILE}: HTTP {r.status_code}")
+    try:
+        return RepoConfig.model_validate(yaml.safe_load(r.text) or {})
+    except Exception as exc:
+        raise RepoConfigError("invalid", str(exc)) from exc
+
+
+def commit_state(verdict: str, overall: float | None, fail_under: float | None) -> str:
+    """GitHub status for the best candidate.
+
+    ``fail`` is always a failure. A configured threshold also fails an unset
+    overall or a score below the threshold. Other verdicts stay success.
+    """
+    if verdict == "fail":
+        return "failure"
+    if fail_under is not None and (overall is None or overall < fail_under):
+        return "failure"
+    return "success"
+
+
+def post_commit_status(repo: str, sha: str, state: str, description: str) -> None:
+    with _client() as client:
+        client.post(
+            f"/repos/{repo}/statuses/{sha}",
+            json={
+                "state": state,
+                "context": "codejudge",
+                "description": description[:140],
+            },
+        ).raise_for_status()
 
 
 def candidates_from_repo(
@@ -124,18 +175,16 @@ def post_results(github: dict[str, Any], report_json: dict[str, Any], submission
 
     report = redact_hidden(EvaluationReport.model_validate(report_json))
     best = next(c for c in report.candidates if c.label == report.ranking[0])
-    state = "success" if best.verdict.value != "fail" else "failure"
     overall = best.scorecard.overall
+    state = commit_state(best.verdict.value, overall, github.get("fail_under"))
     shown = "n/a" if overall is None else f"{overall:.1f}"
+    post_commit_status(
+        github["repo"],
+        github["sha"],
+        state,
+        f"best: {best.label} ({shown}, {best.verdict.value})",
+    )
     with _client() as client:
-        client.post(
-            f"/repos/{github['repo']}/statuses/{github['sha']}",
-            json={
-                "state": state,
-                "context": "codejudge",
-                "description": f"best: {best.label} ({shown}, {best.verdict.value})"[:140],
-            },
-        ).raise_for_status()
         if github.get("pr_number"):
             body = (
                 render_markdown(report) + f"\n\n<sub>CodeJudge submission `{submission_id}`</sub>"

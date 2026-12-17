@@ -35,6 +35,10 @@ class BuildStage(Stage):
     requires = ("integrity",)
 
     def run(self, ctx: StageContext) -> StageResult:
+        if ctx.task.language != "python":
+            from codejudge.languages import pack_for
+
+            return pack_for(ctx.task.language).build(ctx)
         module_file = f"{ctx.task.module}.py"
         if module_file not in ctx.candidate.files:
             return StageResult(

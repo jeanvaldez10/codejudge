@@ -50,6 +50,10 @@ class TaskTestsStage(Stage):
         self.name = "hidden_tests" if hidden else "visible_tests"
 
     def run(self, ctx: StageContext) -> StageResult:
+        if ctx.task.language != "python":
+            from codejudge.languages import pack_for
+
+            return pack_for(ctx.task.language).run_task_tests(ctx, self.hidden)
         suites = [s for s in ctx.task.tests if s.hidden == self.hidden]
         if not suites:
             return StageResult(
@@ -143,6 +147,10 @@ class CandidateTestsStage(Stage):
     requires = ("build",)
 
     def run(self, ctx: StageContext) -> StageResult:
+        if ctx.task.language != "python":
+            from codejudge.languages import pack_for
+
+            return pack_for(ctx.task.language).run_candidate_tests(ctx)
         paths = ctx.candidate_test_paths
         if not paths:
             return StageResult(

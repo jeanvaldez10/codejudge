@@ -18,6 +18,10 @@ class SecurityStage(Stage):
     requires = ("integrity",)
 
     def run(self, ctx: StageContext) -> StageResult:
+        if ctx.task.language != "python":
+            from codejudge.languages import pack_for
+
+            return pack_for(ctx.task.language).security(ctx)
         files = ctx.solution_paths
         findings: list[Finding] = []
         errors: list[str] = []

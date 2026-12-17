@@ -47,6 +47,10 @@ class StaticAnalysisStage(Stage):
     requires = ("build",)
 
     def run(self, ctx: StageContext) -> StageResult:
+        if ctx.task.language != "python":
+            from codejudge.languages import pack_for
+
+            return pack_for(ctx.task.language).static_analysis(ctx)
         files = ctx.solution_paths
         findings: list[Finding] = []
         logs: list[str] = []

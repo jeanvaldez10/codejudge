@@ -37,6 +37,10 @@ class Settings:
     llm_model: str = field(default_factory=lambda: _env("LLM_MODEL", "claude-opus-5-5"))
     llm_effort: str = field(default_factory=lambda: _env("LLM_EFFORT", "medium"))
     api_token: str | None = field(default_factory=lambda: os.environ.get("CODEJUDGE_API_TOKEN"))
+    # Empty token is not privileged. Set this only for a local demo that
+    # should publish hidden tests. Compose does not set it.
+    allow_open_access: bool = field(default_factory=lambda: _env_bool("ALLOW_OPEN_ACCESS", False))
+    lease_seconds: int = field(default_factory=lambda: int(_env("LEASE_SECONDS", "1800")))
     github_token: str | None = field(default_factory=lambda: os.environ.get("GITHUB_TOKEN"))
     github_webhook_secret: str | None = field(
         default_factory=lambda: os.environ.get("CODEJUDGE_GITHUB_WEBHOOK_SECRET")
@@ -48,6 +52,9 @@ class Settings:
     worker_poll_seconds: float = field(
         default_factory=lambda: float(_env("WORKER_POLL_SECONDS", "1.0"))
     )
+    # Directory of benchmark runs (manifest.json + results/). Empty means the
+    # leaderboard API has nothing to serve. The API does not evaluate runs.
+    runs_dir: str = field(default_factory=lambda: _env("RUNS_DIR", ""))
 
 
 @lru_cache(maxsize=1)

@@ -59,8 +59,13 @@ def suites_for_stage(stage_name: str, task: Task) -> list[TestSuite]:
     return []
 
 
-def sync_task_suites(workspace: Path, suites: list[TestSuite]) -> None:
-    """Replace ``_cj_tests`` with exactly ``suites``. An empty list removes the directory."""
+def sync_task_suites(workspace: Path, suites: list[TestSuite], *, suffix: str = ".py") -> None:
+    """Replace ``_cj_tests`` with exactly ``suites``. An empty list removes the directory.
+
+    ``suffix`` is ``.py`` for Python and the language pack's test extension otherwise.
+    """
+    if not suffix.startswith(".") or "/" in suffix or "\\" in suffix:
+        raise ValueError(f"refusing test suffix {suffix!r}")
     dest = workspace / TASK_TESTS_DIR
     if dest.exists():
         shutil.rmtree(dest)
@@ -68,7 +73,7 @@ def sync_task_suites(workspace: Path, suites: list[TestSuite]) -> None:
         return
     dest.mkdir()
     for suite in suites:
-        target = dest / f"{suite.name}.py"
+        target = dest / f"{suite.name}{suffix}"
         target.write_text(suite.code, encoding="utf-8")
         target.chmod(0o644)
     dest.chmod(0o755)

@@ -4,6 +4,8 @@
 #   docker compose up --build
 #
 # The worker talks to the host Docker daemon to start sandbox containers.
+# /var/run/docker.sock is host-root equivalent. Do not publish the worker.
+# CODEJUDGE_ALLOW_OPEN_ACCESS is intentionally unset: an empty token is public.
 # Sandbox bind mounts are resolved by the *host*, so the scratch directory
 # is mounted at the same absolute path inside the worker.
 services:

@@ -106,8 +106,16 @@ class IntegrityStage(Stage):
     def run(self, ctx: StageContext) -> StageResult:
         findings: list[Finding] = []
         sources = {**ctx.candidate.solution_files(), **ctx.candidate.test_files()}
+        textual = ctx.task.language != "python"
+        pack = None
+        if textual:
+            from codejudge.languages import pack_for
+
+            pack = pack_for(ctx.task.language)
         for path, source in sorted(sources.items()):
             findings.extend(inspect_source(path, source))
+            if pack is not None:
+                findings.extend(pack.inspect(path, source))
         limit = get_settings().max_file_bytes
         for path, source in sorted(ctx.candidate.files.items()):
             if len(source.encode()) > limit:
@@ -167,9 +175,7 @@ def _redact(text: str, secrets: set[str]) -> tuple[str, bool]:
     return "".join(pieces), hit
 
 
-def contain_hidden_leaks(
-    task: Task, candidate: Candidate, stages: dict[str, StageResult]
-) -> None:
+def contain_hidden_leaks(task: Task, candidate: Candidate, stages: dict[str, StageResult]) -> None:
     """Redact hidden-suite lines from candidate-test output and fail integrity."""
     secrets = _secret_lines(task, candidate)
     stage = stages.get("candidate_tests")

@@ -21,6 +21,12 @@ class PerformanceStage(Stage):
 
     def run(self, ctx: StageContext) -> StageResult:
         task = ctx.task
+        if task.language != "python":
+            return StageResult(
+                stage=self.name,
+                status=StageStatus.skipped,
+                summary="performance is measured by the Python harness only",
+            )
         if not task.benchmarks:
             return StageResult(
                 stage=self.name, status=StageStatus.skipped, summary="task defines no benchmarks"

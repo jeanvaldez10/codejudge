@@ -117,7 +117,12 @@ def render_markdown(report: EvaluationReport) -> str:
 
 def _candidate_section(c: CandidateReport, nominal_weights: dict[str, float]) -> list[str]:
     title = f"## {c.label}" + (f" ({c.model})" if c.model else "")
-    lines = [title, "", f"Verdict: **{c.verdict.value}** · overall {_overall(c.scorecard.overall)}", ""]
+    lines = [
+        title,
+        "",
+        f"Verdict: **{c.verdict.value}** · overall {_overall(c.scorecard.overall)}",
+        "",
+    ]
     if _weights_differ(nominal_weights, c.effective_weights):
         lines += [f"Weights used: {_format_weights(c.effective_weights)}", ""]
     lines.append("| Stage | Status | Score | Summary |")

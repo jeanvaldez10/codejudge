@@ -1,0 +1,10 @@
+id: go-sum
+title: Sum two integers
+language: go
+module: solution
+description: |
+  In package solution, implement `func Add(a, b int) int`.
+tests:
+  - name: test_add
+    category: correctness
+    file: tests/add_test.go

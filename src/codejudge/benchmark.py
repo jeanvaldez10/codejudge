@@ -17,6 +17,8 @@ from __future__ import annotations
 import json
 import math
 import random
+import re
+import shutil
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
@@ -46,6 +48,59 @@ class Manifest(BaseModel):
 
 def _manifest_path(run: Path) -> Path:
     return run / "manifest.json"
+
+
+_RUN_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+
+
+class RunUpload(BaseModel):
+    """A finished run: the manifest plus one stored report per task.
+
+    Reports are stored as produced. Nothing here re-evaluates candidates or
+    recomputes relative performance.
+    """
+
+    manifest: Manifest
+    results: dict[str, dict[str, Any]]
+
+
+def save_uploaded_run(root: Path, run_id: str, upload: RunUpload) -> Path:
+    """Write a run directory the leaderboard reader already understands."""
+    if not _RUN_ID.fullmatch(run_id):
+        raise ValueError("run id must be one path segment of letters, digits, '.', '_' or '-'")
+    missing = [tid for tid in upload.manifest.tasks if tid not in upload.results]
+    extra = [tid for tid in upload.results if tid not in upload.manifest.tasks]
+    if missing or extra:
+        raise ValueError(f"results must match the manifest tasks; missing={missing} extra={extra}")
+    dest = root / run_id
+    if dest.exists():
+        raise FileExistsError(run_id)
+    payloads: dict[str, dict[str, Any]] = {}
+    for tid, raw in upload.results.items():
+        data = dict(raw)
+        errors = data.pop("generation_errors", {})
+        report = EvaluationReport.model_validate(data)
+        if report.task_id != tid:
+            raise ValueError(f"result {tid!r} declares task_id {report.task_id!r}")
+        payload = report.model_dump(mode="json")
+        if errors:
+            payload["generation_errors"] = errors
+        payloads[tid] = payload
+    tmp = root / f".{run_id}.upload"
+    if tmp.exists():
+        shutil.rmtree(tmp)
+    (tmp / "results").mkdir(parents=True)
+    try:
+        (tmp / "manifest.json").write_text(
+            upload.manifest.model_dump_json(indent=2), encoding="utf-8"
+        )
+        for tid, payload in payloads.items():
+            (tmp / "results" / f"{tid}.json").write_text(json.dumps(payload), encoding="utf-8")
+        tmp.rename(dest)
+    except Exception:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
+    return dest
 
 
 def load_manifest(run: Path) -> Manifest:
@@ -344,9 +399,7 @@ def build_leaderboard(run: Path, *, n_boot: int = 2000, seed: int = 0) -> Leader
             # Generation errors stay in the attempt count with score 0.
             # An incomplete evaluation is an operator outage: drop it from both
             # the solved count and the attempt count, and do not store it as 0.
-            counted = [
-                r for r in sample_reps if r is None or r.verdict != Verdict.incomplete
-            ]
+            counted = [r for r in sample_reps if r is None or r.verdict != Verdict.incomplete]
             evaluated += [r for r in sample_reps if r is not None]
             if not counted:
                 solve_frac.append(None)
@@ -411,10 +464,7 @@ def build_leaderboard(run: Path, *, n_boot: int = 2000, seed: int = 0) -> Leader
     for i, a in enumerate(stats):
         for b in stats[i + 1 :]:
             xa, xb = task_scores[a.generator], task_scores[b.generator]
-            diffs = [
-                None if p is None or q is None else p - q
-                for p, q in zip(xa, xb, strict=True)
-            ]
+            diffs = [None if p is None or q is None else p - q for p, q in zip(xa, xb, strict=True)]
             present = _defined(diffs)
             if not present:
                 continue
@@ -422,9 +472,7 @@ def build_leaderboard(run: Path, *, n_boot: int = 2000, seed: int = 0) -> Leader
             # resampled tasks, which cancels out task difficulty.
             if len(diffs) > 1:
                 boot_means = [
-                    _mean(sample)
-                    for idx in boots
-                    if (sample := _defined([diffs[j] for j in idx]))
+                    _mean(sample) for idx in boots if (sample := _defined([diffs[j] for j in idx]))
                 ]
                 boot = sorted(boot_means) if boot_means else present
             else:

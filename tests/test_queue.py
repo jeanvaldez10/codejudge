@@ -1,7 +1,10 @@
+import logging
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 
+from codejudge.config import get_settings
 from codejudge.db import SubmissionRow, claim_next, requeue_stale, session_scope, utcnow
+from codejudge.worker import log_runtime
 
 
 def _enqueue(n: int) -> None:
@@ -33,6 +36,55 @@ def test_stale_running_jobs_are_requeued():
         row = claim_next(s, "dead-worker")
         assert row is not None
         row.started_at = utcnow() - timedelta(hours=2)
+        row.lease_expires_at = utcnow() - timedelta(seconds=1)
     with session_scope() as s:
         assert requeue_stale(s) == 1
         assert claim_next(s, "alive") is not None
+
+
+def test_live_lease_is_not_requeued():
+    _enqueue(1)
+    with session_scope() as s:
+        row = claim_next(s, "busy")
+        assert row is not None
+        row.started_at = utcnow() - timedelta(hours=2)
+    with session_scope() as s:
+        assert requeue_stale(s) == 0
+        assert claim_next(s, "other") is None
+
+
+def test_only_the_owner_can_finish():
+    from codejudge.db import finish_submission
+
+    _enqueue(1)
+    with session_scope() as s:
+        row = claim_next(s, "worker-a")
+        assert row is not None
+        row_id = row.id
+        row.lease_expires_at = utcnow() - timedelta(seconds=1)
+    with session_scope() as s:
+        assert requeue_stale(s) == 1
+        stolen = claim_next(s, "worker-b")
+        assert stolen is not None and stolen.id == row_id
+    with session_scope() as s:
+        assert (
+            finish_submission(
+                s, row_id, "worker-a", status="completed", report={"no": 1}, error=None
+            )
+            is False
+        )
+    with session_scope() as s:
+        row = s.get(SubmissionRow, row_id)
+        assert row is not None and row.status == "running" and row.worker_id == "worker-b"
+        assert finish_submission(
+            s, row_id, "worker-b", status="completed", report={"ok": 1}, error=None
+        )
+    with session_scope() as s:
+        row = s.get(SubmissionRow, row_id)
+        assert row is not None and row.status == "completed" and row.report == {"ok": 1}
+
+
+def test_sqlite_worker_warns_about_multiple_workers(caplog):
+    caplog.set_level(logging.WARNING, logger="codejudge.worker")
+    log_runtime(get_settings())
+    assert "SQLite does not support multiple workers" in caplog.text

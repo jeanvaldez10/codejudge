@@ -1,0 +1,15 @@
+id: java-sum
+title: Sum two integers
+language: java
+module: Solution
+description: |
+  Provide a public class `Solution` with `public static int add(int a, int b)`
+  that returns the sum. The method must not start a process.
+tests:
+  - name: test_basic
+    category: correctness
+    file: tests/test_basic.java
+  - name: test_hidden
+    category: edge_case
+    hidden: true
+    file: tests/test_hidden.java

@@ -6,6 +6,7 @@ import logging
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 
+from codejudge.languages import test_suffix
 from codejudge.models import (
     Candidate,
     CandidateReport,
@@ -40,7 +41,9 @@ def evaluate_candidate(
             task=task, candidate=candidate, sandbox=sandbox, workspace=ws, results=results
         )
         for stage in stages:
-            sync_task_suites(ws, suites_for_stage(stage.name, task))
+            sync_task_suites(
+                ws, suites_for_stage(stage.name, task), suffix=test_suffix(task.language)
+            )
             result = stage.execute(ctx)
             results[result.stage] = result
             log.info("%s / %s: %s %s", candidate.label, result.stage, result.status, result.summary)

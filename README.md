@@ -135,6 +135,18 @@ Run the service (API + worker + PostgreSQL):
 docker compose up --build
 ```
 
+The compose file leaves `CODEJUDGE_API_TOKEN` empty and does not set `CODEJUDGE_ALLOW_OPEN_ACCESS`. Hidden tests and unredacted reports stay private until you set a token or, for a local demo with no token, set that flag to `1`. Set `CODEJUDGE_API_TOKEN` in the environment before `docker compose up` when the API is reachable beyond your machine. The dashboard reads that token from the header field and stores it in `localStorage["codejudge.token"]`.
+
+Set `CODEJUDGE_RUNS_DIR` to a directory of finished benchmark runs (`manifest.json` and `results/<task>.json`, the layout `codejudge bench` writes). The dashboard Leaderboard page and `GET /api/runs` read those files. `POST /api/runs/{id}` stores a finished run. Neither path re-evaluates candidates or recomputes relative scores.
+
+`CODEJUDGE_SANDBOX_BACKEND=runner` executes pack commands through a local runner with an argv0 allowlist and a timeout. It does not open the Docker socket and it does not enforce cgroup memory or PID limits. Use Docker when those guarantees are required.
+
+Task `language` may be `python` (the default), `javascript`, `typescript`, `java`, `go`, or `cpp`. Python stages stay on the existing harness. The other packs compile and parse tool output. Example tasks live in `examples/languages/` so the Python task library is not asked to run a compiler it does not have. A missing compiler is stage status `error`, which the scorer records as `incomplete`.
+
+Owner API keys (`POST /api/owners/{id}/keys`, operator token only) see hidden tests and submissions for that owner. Other callers still receive the public view. `PUT /api/owners/{id}/retention` and `POST /api/retention/sweep` drop stored source after the window and can keep the scorecard.
+
+The worker mounts `/var/run/docker.sock` so it can start sandbox containers. That socket is host-root equivalent: a process that can use it can control the host Docker daemon. Do not expose the worker, or the socket, beyond hosts you already trust with root. The sandbox containers themselves stay network-less and non-privileged; the socket is the control plane, not a path the candidate code is given.
+
 ```bash
 codejudge push-task tasks/interval-merge --api http://localhost:8000
 ```
