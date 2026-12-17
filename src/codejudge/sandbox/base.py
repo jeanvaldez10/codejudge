@@ -106,4 +106,8 @@ def get_sandbox(settings: Settings | None = None) -> Sandbox:
                 "set CODEJUDGE_ALLOW_LOCAL_SANDBOX=1 to acknowledge this (dev/CI only)"
             )
         return LocalSandbox()
+    if settings.sandbox_backend == "runner":
+        from codejudge.sandbox.runner import RunnerSandbox
+
+        return RunnerSandbox()
     raise SandboxUnavailable(f"unknown sandbox backend {settings.sandbox_backend!r}")

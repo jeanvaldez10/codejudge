@@ -86,6 +86,8 @@ export interface Submission {
 export interface TaskSummary {
   id: string;
   title: string;
+  language: string;
+  module: string;
   visible_tests: number;
   hidden_tests: number;
   benchmarks: number;
@@ -114,10 +116,41 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
   return r.json() as Promise<T>;
 }
 
+export interface GeneratorStats {
+  generator: string;
+  pass_at_1: number | null;
+  pass_at_k: Record<string, number>;
+  mean_score: number | null;
+  security_failure_rate: number;
+  samples_per_task: number;
+  tasks: number;
+}
+
+export interface Pairwise {
+  a: string;
+  b: string;
+  score_diff: number;
+  score_diff_ci: [number, number];
+  prob_a_better: number;
+  significant: boolean;
+}
+
+export interface Leaderboard {
+  run: string;
+  tasks: string[];
+  samples_per_task: number;
+  generators: GeneratorStats[];
+  pairwise: Pairwise[];
+  notes: string[];
+}
+
 export const api = {
   tasks: () => req<TaskSummary[]>("/api/tasks"),
   submissions: () => req<Submission[]>("/api/submissions"),
-  submission: (id: string) => req<Submission>(`/api/submissions/${id}`),
+  submission: (id: string, view: "public" | "full" = "public") =>
+    req<Submission>(`/api/submissions/${id}?view=${view}`),
   submit: (body: { task_id: string; candidates: CandidateInput[]; stages?: string[] }) =>
     req<{ id: string }>("/api/submissions", { method: "POST", body: JSON.stringify(body) }),
+  runs: () => req<{ configured: boolean; runs: string[] }>("/api/runs"),
+  run: (id: string) => req<Leaderboard>(`/api/runs/${encodeURIComponent(id)}`),
 };

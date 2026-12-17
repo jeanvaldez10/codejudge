@@ -9,7 +9,8 @@ alwaysApply: false
 Routes validate and insert a `queued` row. They do not call `evaluate`. Execution stays in `codejudge worker`. `CODEJUDGE_INLINE_WORKER` is demo-only.
 
 - Mutating routes use `require_token` when `CODEJUDGE_API_TOKEN` is set.
-- Hidden task bodies and unredacted reports require a matching bearer token. An empty token is not a privileged caller unless `CODEJUDGE_ALLOW_OPEN_ACCESS=1` (that flag arrives with M2; do not add it early).
+- Hidden task bodies and unredacted reports require a matching bearer token. An empty token is not privileged unless `CODEJUDGE_ALLOW_OPEN_ACCESS=1`, and only when no token is set. Compose does not set that flag.
+- A running submission has `lease_expires_at`. Refresh it while the job runs. Finish with a conditional update on `worker_id` and `status='running'`. Requeue only after the lease expires. `create_all` does not alter existing tables; add columns through `apply_migrations`.
 - `GET` list payloads omit source and hidden failure text.
 - Enforce `CODEJUDGE_MAX_FILE_BYTES` and `CODEJUDGE_MAX_CANDIDATES` before insert. The byte limit is `Settings.max_file_bytes`. `Candidate` validation and the integrity stage both read it; do not hardcode 256 KiB. Relative performance is only valid inside one submission.
 - Claim a job with the conditional `queued` → `running` update. Do not add a second queue.

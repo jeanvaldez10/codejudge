@@ -220,6 +220,11 @@ def parse_generator(spec: str, task_dirs: dict[str, Path] | None = None) -> Gene
     if kind == "dir" and "=" in rest:
         name, _, path = rest.partition("=")
         return DirectoryGenerator(name, path)
+    if kind == "openai" and rest:
+        raise ValueError(
+            "openai:<model> needs a transport; construct OpenAIGenerator in the benchmark "
+            "process. The API server does not call model vendors."
+        )
     raise ValueError(
         f"bad generator spec {spec!r}; expected anthropic:<model>[:<effort>], "
         "dir:<name>=<path> or reference"

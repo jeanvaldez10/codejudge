@@ -8,6 +8,7 @@ from typing import Any
 
 import yaml
 
+from codejudge.filespec import SOURCE_EXTENSIONS
 from codejudge.models import Candidate, Task
 
 
@@ -29,7 +30,7 @@ def load_task(path: str | Path) -> Task:
 
 
 def load_candidate(spec: str) -> Candidate:
-    """``LABEL=PATH[@MODEL]`` where PATH is a .py file or a directory of them."""
+    """``LABEL=PATH[@MODEL]`` where PATH is a source file or a directory of them."""
     label, _, rest = spec.partition("=")
     if not rest:
         raise ValueError(f"candidate spec must be LABEL=PATH[@MODEL], got {spec!r}")
@@ -39,8 +40,10 @@ def load_candidate(spec: str) -> Candidate:
     if root.is_file():
         files[root.name] = root.read_text(encoding="utf-8")
     else:
-        for p in sorted(root.rglob("*.py")):
-            if "__pycache__" in p.parts:
+        for p in sorted(root.rglob("*")):
+            if not p.is_file() or "__pycache__" in p.parts:
+                continue
+            if p.suffix.lower() not in SOURCE_EXTENSIONS:
                 continue
             files[p.relative_to(root).as_posix()] = p.read_text(encoding="utf-8")
     return Candidate(label=label, model=model or None, files=files)

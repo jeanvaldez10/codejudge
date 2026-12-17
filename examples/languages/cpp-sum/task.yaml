@@ -1,0 +1,10 @@
+id: cpp-sum
+title: Sum two integers
+language: cpp
+module: solution
+description: |
+  Declare `int add(int a, int b)` in solution.cpp. Do not call system or exec.
+tests:
+  - name: test_basic
+    category: correctness
+    file: tests/test_basic.cpp

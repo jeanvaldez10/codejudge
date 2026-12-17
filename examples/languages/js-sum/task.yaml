@@ -1,0 +1,16 @@
+id: js-sum
+title: Sum two numbers
+language: javascript
+module: solution
+description: |
+  Export a function `add(a, b)` that returns the sum of two finite numbers.
+  Throw a TypeError when either argument is not a finite number.
+entrypoint: add
+tests:
+  - name: test_basic
+    category: correctness
+    file: tests/test_basic.js
+  - name: test_hidden
+    category: edge_case
+    hidden: true
+    file: tests/test_hidden.js

@@ -75,13 +75,13 @@ Each stage returns a `StageResult`. `build_scorecard` reads those results into a
 ## GitHub
 
 - Webhook: HMAC-SHA256 with `CODEJUDGE_GITHUB_WEBHOOK_SECRET`. Events `opened`, `synchronize`, `reopened`. Config is `.codejudge.yml` on the PR head. Code is fetched from the head repository. The status and comment are posted to the base repository named on the event.
-- A missing or invalid config returns `ignored` and posts nothing.
-- Commit status is `success` when the best-ranked candidate's verdict is not `fail`. The Action's `fail-under` threshold is not applied on the webhook path.
+- A missing `.codejudge.yml` posts commit status `success` with description "codejudge not configured". A present but invalid file posts `failure` with description "codejudge config invalid". Neither case enqueues a submission.
+- Commit status is `failure` when the best verdict is `fail`, or when `fail_under` is set and the best overall is unset or below that threshold. Otherwise the status is `success`.
 - `POST /api/github/evaluate` is the same fetch path, token-protected, with no pull request number.
 
 ## Dashboard
 
-`frontend/src/App.tsx` polls `/api/submissions` every 3 seconds. The submit form always writes `solution.py` and optional `test_solution.py`. The API client sends `Authorization` when `localStorage["codejudge.token"]` is set. There is no screen that sets that key. The submission GET does not pass `view=public`, so a stored token receives hidden-test messages.
+`frontend/src/App.tsx` polls `/api/submissions` every 3 seconds and loads a selected submission with `view=public`. The submit form writes `<task.module>.py` and an optional `test_<module>.py`. A header field stores the API token in `localStorage["codejudge.token"]`, which the client sends as `Authorization`. The Leaderboard page lists runs under `CODEJUDGE_RUNS_DIR` and renders the leaderboard `build_leaderboard` already produces. It does not rescore them.
 
 ## Seams the roadmap depends on
 
@@ -95,4 +95,4 @@ These stay stable so later work is additive.
 | Task spec snapshot on the submission row | Reproducibility. A later `task_version` column is added beside the snapshot, not instead of it. |
 | `Generator` protocol (`name`, `generate(task, sample)`) | OpenAI, local models, and other vendors are new implementations. Hidden tests stay out of `public_view`. |
 | Public vs privileged report | `redact_hidden` and `Task.public_view` are the only redaction points. Multi-tenant ACLs wrap these; they do not grow a third copy of the report. |
-| Queue status set `queued → running → completed\|failed` | A lease column can be added. Status names stay, so the dashboard and API do not change meaning. |
+| Queue status set `queued → running → completed\|failed` | `lease_expires_at` is extra state. Status names stay, so the dashboard and API do not change meaning. |

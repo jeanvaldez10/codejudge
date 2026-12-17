@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import LeaderboardView from "./Leaderboard";
 import {
   api,
   type CandidateInput,
@@ -24,6 +25,8 @@ export default function App() {
   const [detail, setDetail] = useState<Submission | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [token, setToken] = useState(() => localStorage.getItem("codejudge.token") ?? "");
+  const [page, setPage] = useState<"evaluations" | "leaderboard">("evaluations");
 
   const refresh = useCallback(() => {
     api.submissions().then(setSubs).catch((e: Error) => setError(e.message));
@@ -39,7 +42,7 @@ export default function App() {
     if (!selected) return;
     let alive = true;
     const load = () =>
-      api.submission(selected).then((s) => {
+      api.submission(selected, "public").then((s) => {
         if (!alive) return;
         setDetail(s);
         if (s.status === "queued" || s.status === "running") setTimeout(load, 2000);
@@ -55,11 +58,37 @@ export default function App() {
       <header>
         <h1>CodeJudge</h1>
         <span className="tagline">independent verification for AI-generated code</span>
+        <input
+          className="token"
+          type="password"
+          placeholder="API token"
+          aria-label="API token"
+          value={token}
+          onChange={(e) => {
+            const value = e.target.value;
+            setToken(value);
+            if (value) localStorage.setItem("codejudge.token", value);
+            else localStorage.removeItem("codejudge.token");
+          }}
+        />
+        <nav className="nav">
+          <button className={page === "evaluations" ? "active" : ""} onClick={() => setPage("evaluations")}>
+            Evaluations
+          </button>
+          <button className={page === "leaderboard" ? "active" : ""} onClick={() => setPage("leaderboard")}>
+            Leaderboard
+          </button>
+        </nav>
         <button className="primary" onClick={() => setShowForm((v) => !v)}>
           {showForm ? "Close" : "New evaluation"}
         </button>
       </header>
       {error && <div className="banner bad">{error}</div>}
+      {page === "leaderboard" ? (
+        <main className="page">
+          <LeaderboardView />
+        </main>
+      ) : (
       <div className="layout">
         <aside>
           <h2>Submissions</h2>
@@ -100,6 +129,7 @@ export default function App() {
           )}
         </main>
       </div>
+      )}
     </div>
   );
 }
@@ -347,6 +377,8 @@ function SubmitForm({ onSubmitted }: { onSubmitted: (id: string) => void }) {
   const update = (i: number, patch: Partial<CandidateDraft>) =>
     setDrafts((ds) => ds.map((d, j) => (i === j ? { ...d, ...patch } : d)));
 
+  const moduleName = tasks.find((t) => t.id === taskId)?.module || "solution";
+
   const submit = async () => {
     setBusy(true);
     setError(null);
@@ -354,7 +386,10 @@ function SubmitForm({ onSubmitted }: { onSubmitted: (id: string) => void }) {
       const candidates: CandidateInput[] = drafts.map((d) => ({
         label: d.label,
         model: d.model || undefined,
-        files: { "solution.py": d.solution, ...(d.tests.trim() ? { "test_solution.py": d.tests } : {}) },
+        files: {
+          [`${moduleName}.py`]: d.solution,
+          ...(d.tests.trim() ? { [`test_${moduleName}.py`]: d.tests } : {}),
+        },
       }));
       const r = await api.submit({ task_id: taskId, candidates });
       onSubmitted(r.id);
@@ -378,7 +413,7 @@ function SubmitForm({ onSubmitted }: { onSubmitted: (id: string) => void }) {
           <select value={taskId} onChange={(e) => setTaskId(e.target.value)}>
             {tasks.map((t) => (
               <option key={t.id} value={t.id}>
-                {t.title} — {t.visible_tests} visible / {t.hidden_tests} hidden suites, {t.benchmarks} benchmarks
+                {t.title} ({t.language}) — {t.visible_tests} visible / {t.hidden_tests} hidden suites, {t.benchmarks} benchmarks
               </option>
             ))}
           </select>
@@ -398,14 +433,14 @@ function SubmitForm({ onSubmitted }: { onSubmitted: (id: string) => void }) {
               spellCheck={false}
               value={d.solution}
               onChange={(e) => update(i, { solution: e.target.value })}
-              placeholder="solution.py"
+              placeholder={`${moduleName}.py`}
               rows={12}
             />
             <textarea
               spellCheck={false}
               value={d.tests}
               onChange={(e) => update(i, { tests: e.target.value })}
-              placeholder="test_solution.py (optional: the generator's own tests)"
+              placeholder={`test_${moduleName}.py (optional: the generator's own tests)`}
               rows={5}
             />
           </fieldset>
